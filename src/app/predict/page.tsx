@@ -5,135 +5,93 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Leaf, Calendar as CalendarIcon, MapPin, BarChart, Users, DollarSign, Lightbulb, Clock } from 'lucide-react';
+import { Leaf, Calendar as CalendarIcon, MapPin, Loader2, TrendingUp, Check, Star, Shield } from 'lucide-react';
 import Link from 'next/link';
 import { LanguageSwitcher } from '@/components/language-switcher';
+import { AnimatePresence, motion } from 'framer-motion';
+import { useLanguage } from '@/hooks/use-language';
+import { useForm, Controller } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import { getDetailedAnalysis } from '@/ai/flows/get-detailed-analysis-flow';
+import type { CropPrediction } from '@/ai/schemas/detailed-analysis-schemas';
+import { useToast } from '@/hooks/use-toast';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { format } from 'date-fns';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { AnimatePresence, motion } from 'framer-motion';
-import { useLanguage } from '@/hooks/use-language';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Progress } from '@/components/ui/progress';
+import { Badge } from '@/components/ui/badge';
 
-// --- Hardcoded Data for Demonstration ---
+const formSchema = z.object({
+  cropName: z.string().min(1, { message: 'Crop name is required.' }),
+  location: z.string().min(2, 'Location is required.'),
+  farmSize: z.coerce.number().min(0.1, 'Land size must be a positive number.'),
+  plantingDate: z.date({ required_error: 'Planting date is required.' }),
+});
 
-// 1. Average crop prices (INR per kg)
-const cropPrices: { [key: string]: number } = {
-  tomato: 24,
-  onion: 32,
-  potato: 18,
-  wheat: 20,
-  rice: 40,
-  maize: 15,
-  sugarcane: 3,
-  cotton: 55,
-  brinjal: 30,
-};
+type FormValues = z.infer<typeof formSchema>;
 
-// 2. Crop growth durations (in days)
-const cropGrowthDurations: { [key: string]: number } = {
-  tomato: 90,
-  onion: 120,
-  potato: 100,
-  wheat: 110,
-  rice: 130,
-  maize: 95,
-  sugarcane: 365,
-  cotton: 180,
-  brinjal: 105,
-};
-
-// 3. Nearby farmers planting the same crop (sample data)
-const nearbyFarmers: { [key: string]: number } = {
-  tomato: 15,
-  onion: 22,
-  potato: 18,
-  wheat: 45,
-  rice: 60,
-  maize: 30,
-  sugarcane: 12,
-  cotton: 8,
-  brinjal: 10,
-};
-
-// 4. Historical price trends (simplified summary)
-const priceTrends: { [key: string]: string } = {
-  tomato: 'Price ranged from ₹20 to ₹26 per kg over the last 6 months.',
-  onion: 'Price has been volatile, ranging from ₹25 to ₹40 per kg.',
-  potato: 'Stable prices, hovering between ₹16 and ₹20 per kg.',
-  brinjal: 'Price saw a slight increase from ₹25 to ₹32 in the last quarter.',
-};
-
-// --- Prediction Result Type ---
-type PredictionResult = {
-  predictedPrice: number;
-  harvestDate: string;
-  growthDuration: number;
-  suggestedCrop: string;
-  nearbyFarmers: number;
-  historicalTrend: string;
-};
 
 export default function PredictPage() {
-  // --- State Management ---
   const { t } = useLanguage();
-  const [cropName, setCropName] = useState('');
-  const [location, setLocation] = useState('District X');
-  const [plantingDate, setPlantingDate] = useState<Date | undefined>(new Date());
-  const [farmSize, setFarmSize] = useState('2');
-  const [prediction, setPrediction] = useState<PredictionResult | null>(null);
+  const [prediction, setPrediction] = useState<CropPrediction | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { toast } = useToast();
 
+  const form = useForm<FormValues>({
+    resolver: zodResolver(formSchema),
+    defaultValues: {
+      cropName: '',
+      location: '',
+      farmSize: 1,
+      plantingDate: new Date(),
+    },
+  });
 
-  // --- Prediction Logic ---
-  const handlePredictClick = () => {
+  const onSubmit = async (values: FormValues) => {
     setIsLoading(true);
     setPrediction(null);
-    setError(null);
+    try {
+      // For this page, we are not using climate/soil, so we pass placeholders.
+      // The AI is flexible enough to work with the core info provided.
+      const result = await getDetailedAnalysis({
+        ...values,
+        climate: "Not specified", // Placeholder
+        soil: "Not specified", // Placeholder
+      });
 
-    // Simulate a delay for a better loading experience
-    setTimeout(() => {
-      // Validate inputs
-      if (!cropName || !plantingDate) {
-        setError(t('epp_error_no_crop'));
-        setIsLoading(false);
-        return;
+      if (result.prediction) {
+        setPrediction(result.prediction);
+      } else {
+        // This case might happen if the AI couldn't find data for the crop.
+        toast({
+          variant: "destructive",
+          title: t('cpp_error_title'),
+          description: t('epp_error_no_data').replace('{cropName}', values.cropName),
+        });
       }
-
-      const lowerCaseCropName = cropName.toLowerCase();
-
-      // Get data from hardcoded dictionaries
-      const price = cropPrices[lowerCaseCropName];
-      const duration = cropGrowthDurations[lowerCaseCropName];
-
-      if (price === undefined || duration === undefined) {
-        setError(t('epp_error_no_data').replace('{cropName}', cropName));
-        setIsLoading(false);
-        return;
-      }
-
-      // Calculate harvest date
-      const harvestDate = new Date(plantingDate);
-      harvestDate.setDate(harvestDate.getDate() + duration);
-
-      // Simple logic for an alternative crop suggestion
-      const suggestedCrop = lowerCaseCropName === 'tomato' ? 'Brinjal' : 'Tomato';
-
-      // Assemble the result object
-      const result: PredictionResult = {
-        predictedPrice: price,
-        harvestDate: format(harvestDate, 'PPP'), // Format date for readability
-        growthDuration: duration,
-        suggestedCrop: `${suggestedCrop} (₹${cropPrices[suggestedCrop.toLowerCase()]} per kg average, less locally planted)`,
-        nearbyFarmers: nearbyFarmers[lowerCaseCropName] || 0,
-        historicalTrend: priceTrends[lowerCaseCropName] || 'No trend data available.',
-      };
-
-      setPrediction(result);
+    } catch (error) {
+      console.error("Prediction failed:", error);
+      toast({
+        variant: "destructive",
+        title: t('cpp_error_title'),
+        description: t('cpp_error_description'),
+      });
+    } finally {
       setIsLoading(false);
-    }, 1500); // 1.5-second delay
+    }
   };
+  
+  const ProfitPotentialBadge = ({ potential }: { potential: string }) => {
+      let colorClasses = "bg-gray-500 text-white";
+      if (potential?.toLowerCase() === 'high') colorClasses = "bg-green-600 text-white";
+      if (potential?.toLowerCase() === 'medium') colorClasses = "bg-yellow-500 text-white";
+      if (potential?.toLowerCase() === 'low') colorClasses = "bg-red-600 text-white";
+
+      return <Badge className={colorClasses}>{potential || 'N/A'}</Badge>
+  }
+
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50">
@@ -171,67 +129,94 @@ export default function PredictPage() {
             <CardDescription>{t('epp_description')}</CardDescription>
           </CardHeader>
           <CardContent>
-            {/* --- Input Form --- */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-               <div className="space-y-2">
-                <label className="text-sm font-medium">{t('epp_crop_name_label')}</label>
-                 <Input
-                    type="text"
-                    value={cropName}
-                    onChange={(e) => setCropName(e.target.value)}
-                    placeholder={t('epp_crop_name_placeholder')}
-                 />
-              </div>
-               <div className="space-y-2">
-                  <label className="text-sm font-medium">{t('epp_planting_date_label')}</label>
-                   <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant={"outline"}
-                        className="w-full justify-start text-left font-normal"
-                      >
-                        <CalendarIcon className="mr-2 h-4 w-4" />
-                        {plantingDate ? format(plantingDate, "PPP") : <span>{t('epp_pick_date')}</span>}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0">
-                      <Calendar
-                        mode="single"
-                        selected={plantingDate}
-                        onSelect={setPlantingDate}
-                        initialFocus
-                      />
-                    </PopoverContent>
-                  </Popover>
-               </div>
-                <div className="space-y-2">
-                    <label className="text-sm font-medium">{t('epp_location_label')}</label>
-                    <Input
-                        type="text"
-                        value={location}
-                        onChange={(e) => setLocation(e.target.value)}
-                        placeholder={t('epp_location_placeholder')}
-                    />
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FormField
+                    control={form.control}
+                    name="cropName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('epp_crop_name_label')}</FormLabel>
+                        <FormControl>
+                          <Input placeholder={t('epp_crop_name_placeholder')} {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="plantingDate"
+                    render={({ field }) => (
+                      <FormItem>
+                         <FormLabel>{t('epp_planting_date_label')}</FormLabel>
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <FormControl>
+                                <Button
+                                  variant={"outline"}
+                                  className="w-full justify-start text-left font-normal"
+                                >
+                                  <CalendarIcon className="mr-2 h-4 w-4" />
+                                  {field.value ? format(field.value, "PPP") : <span>{t('epp_pick_date')}</span>}
+                                </Button>
+                              </FormControl>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0">
+                              <Calendar
+                                mode="single"
+                                selected={field.value}
+                                onSelect={field.onChange}
+                                initialFocus
+                              />
+                            </PopoverContent>
+                          </Popover>
+                         <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="location"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('epp_location_label')}</FormLabel>
+                        <FormControl>
+                          <Input placeholder={t('epp_location_placeholder')} {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="farmSize"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>{t('epp_farm_size_label')}</FormLabel>
+                        <FormControl>
+                          <Input type="number" placeholder={t('epp_farm_size_placeholder')} {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
                 </div>
-                 <div className="space-y-2">
-                    <label className="text-sm font-medium">{t('epp_farm_size_label')}</label>
-                    <Input
-                        type="number"
-                        value={farmSize}
-                        onChange={(e) => setFarmSize(e.target.value)}
-                        placeholder={t('epp_farm_size_placeholder')}
-                    />
-                </div>
-            </div>
 
-            <Button onClick={handlePredictClick} className="w-full mt-6" disabled={isLoading}>
-              {isLoading ? t('epp_calculating_button') : t('epp_predict_button')}
-            </Button>
+                <Button type="submit" className="w-full" disabled={isLoading}>
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      {t('epp_calculating_button')}
+                    </>
+                  ) : (
+                    t('epp_predict_button')
+                  )}
+                </Button>
+              </form>
+            </Form>
             
-            {/* --- Error Display --- */}
-            {error && <p className="text-red-500 text-sm mt-4 text-center">{error}</p>}
-            
-            {/* --- Output Section --- */}
             <AnimatePresence>
               {prediction && (
                 <motion.div 
@@ -241,19 +226,28 @@ export default function PredictPage() {
                   transition={{ duration: 0.5 }}
                 >
                   <h3 className="text-lg font-semibold text-center mb-4">{t('epp_results_title')}</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {/* Predicted Price */}
-                    <ResultCard icon={DollarSign} title={t('epp_result_predicted_price')} value={`₹${prediction.predictedPrice} ${t('epp_per_kg')}`} tooltip={t('epp_result_predicted_price_tooltip')} />
-                    {/* Harvest Date */}
-                    <ResultCard icon={CalendarIcon} title={t('epp_result_harvest_date')} value={prediction.harvestDate} tooltip={t('epp_result_harvest_date_tooltip')}/>
-                    {/* Growth Duration */}
-                    <ResultCard icon={Clock} title={t('epp_result_growth_duration')} value={`${prediction.growthDuration} ${t('cpp_days')}`} tooltip={t('epp_result_growth_duration_tooltip')} />
-                    {/* Nearby Farmers */}
-                    <ResultCard icon={Users} title={t('epp_result_nearby_farmers')} value={`${prediction.nearbyFarmers} ${t('rmav_farmers')}`} tooltip={t('epp_result_nearby_farmers_tooltip')}/>
-                     {/* Historical Trend */}
-                    <ResultCard icon={BarChart} title={t('epp_result_price_trend')} value={t('epp_result_price_trend_value')} description={prediction.historicalTrend} isText={true} />
-                    {/* Suggested Crop */}
-                    <ResultCard icon={Lightbulb} title={t('epp_result_alternative_crop')} value={t('epp_result_alternative_crop_value')} description={prediction.suggestedCrop} isText={true} />
+                   <div className="grid md:grid-cols-2 gap-6">
+                      <Card>
+                          <CardHeader><CardTitle className="text-base flex items-center gap-2"><TrendingUp/> {t('da_estimated_price')}</CardTitle></CardHeader>
+                          <CardContent><p className="text-2xl font-bold text-primary">{prediction.estimatedPrice}</p></CardContent>
+                      </Card>
+                       <Card>
+                          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Check/> {t('da_estimated_yield')}</CardTitle></CardHeader>
+                          <CardContent><p className="text-2xl font-bold">{prediction.estimatedYield}</p></CardContent>
+                      </Card>
+                       <Card>
+                          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Star/> {t('da_suitability')}</CardTitle></CardHeader>
+                          <CardContent>
+                              <div className="flex items-center gap-4">
+                                  <Progress value={prediction.seasonalSuitability} className="h-3" />
+                                  <span className="text-lg font-bold">{prediction.seasonalSuitability}%</span>
+                              </div>
+                          </CardContent>
+                      </Card>
+                      <Card>
+                          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Shield/> {t('da_profit_potential')}</CardTitle></CardHeader>
+                          <CardContent><ProfitPotentialBadge potential={prediction.profitPotential} /></CardContent>
+                      </Card>
                   </div>
                 </motion.div>
               )}
@@ -271,25 +265,4 @@ export default function PredictPage() {
   );
 }
 
-// Helper component for displaying result cards
-function ResultCard({ icon: Icon, title, value, tooltip, description, isText = false }: {
-    icon: React.ElementType,
-    title: string,
-    value: string,
-    tooltip?: string,
-    description?: string,
-    isText?: boolean
-}) {
-    return (
-        <Card className="p-4 flex flex-col items-center text-center bg-gray-50">
-            <Icon className="h-6 w-6 text-primary mb-2" />
-            <h4 className="font-semibold text-sm">{title}</h4>
-            {isText ? (
-                <p className="text-xs text-gray-600 mt-1">{description}</p>
-            ) : (
-                 <p className="text-xl font-bold text-gray-800">{value}</p>
-            )}
-            {tooltip && !isText && <p className="text-xs text-gray-500 mt-1">{tooltip}</p>}
-        </Card>
-    );
-}
+    
