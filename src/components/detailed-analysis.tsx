@@ -263,7 +263,7 @@ export function DetailedAnalysis({ showCropNameInput = true, showLandSizeInput =
                                     <p className="text-sm text-blue-700 mt-2">{s.fertilizerRecommendation.description}</p>
                                      <Button asChild className="w-full mt-4" variant="gradient">
                                         <a 
-                                          href={`https://www.google.com/search?q=buy+${encodeURIComponent(s.fertilizerRecommendation.name)}&tbm=shop&source=lnms&tbs=p_ord:p`}
+                                          href={`https://www.google.com/search?q=buy+${encodeURIComponent(s.fertilizerRecommendation.name)}&tbm=shop&tbs=p_ord:p`}
                                           target="_blank" 
                                           rel="noopener noreferrer"
                                         >
