@@ -56,7 +56,9 @@ export default function PredictPage() {
       // For this page, we are not using climate/soil, so we pass placeholders.
       // The AI is flexible enough to work with the core info provided.
       const result = await getDetailedAnalysis({
-        ...values,
+        cropName: values.cropName,
+        location: values.location,
+        landSize: values.farmSize,
         climate: "Not specified", // Placeholder
         soil: "Not specified", // Placeholder
       });
@@ -83,13 +85,14 @@ export default function PredictPage() {
     }
   };
   
-  const ProfitPotentialBadge = ({ potential }: { potential: string }) => {
+  const ProfitPotentialBadge = ({ potential }: { potential: string | undefined }) => {
+      if (!potential) return <Badge>N/A</Badge>;
       let colorClasses = "bg-gray-500 text-white";
-      if (potential?.toLowerCase() === 'high') colorClasses = "bg-green-600 text-white";
-      if (potential?.toLowerCase() === 'medium') colorClasses = "bg-yellow-500 text-white";
-      if (potential?.toLowerCase() === 'low') colorClasses = "bg-red-600 text-white";
+      if (potential.toLowerCase() === 'high') colorClasses = "bg-green-600 text-white";
+      if (potential.toLowerCase() === 'medium') colorClasses = "bg-yellow-500 text-white";
+      if (potential.toLowerCase() === 'low') colorClasses = "bg-red-600 text-white";
 
-      return <Badge className={colorClasses}>{potential || 'N/A'}</Badge>
+      return <Badge className={colorClasses}>{potential}</Badge>
   }
 
 
@@ -263,6 +266,5 @@ export default function PredictPage() {
       </footer>
     </div>
   );
-}
 
     
