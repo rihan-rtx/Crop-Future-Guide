@@ -61,10 +61,13 @@ export default function IdentifyPage() {
       setResult(output);
     } catch (error) {
       console.error("Identification failed:", error);
+      const errorMessage = (error as Error).message || '';
+      const isOverloaded = errorMessage.includes('503') || errorMessage.toLowerCase().includes('service unavailable') || errorMessage.toLowerCase().includes('overloaded');
+      
       toast({
         variant: "destructive",
         title: t('cpp_error_title'),
-        description: t('ic_error_api'),
+        description: isOverloaded ? t('ic_error_service_unavailable') : t('ic_error_api'),
       });
     } finally {
       setIsLoading(false);
