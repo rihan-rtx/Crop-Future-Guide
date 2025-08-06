@@ -215,7 +215,7 @@ export default function QualityPage() {
                             <p className="text-sm">{result.fertilizerRecommendation.description}</p>
                              <Button asChild className="w-full" variant="gradient">
                                 <a 
-                                  href={`https://www.google.com/search?tbm=shop&q=buy+${encodeURIComponent(result.fertilizerRecommendation.name)}+fertilizer&sort=priceasc`}
+                                  href={`https://www.google.com/search?q=buy+${encodeURIComponent(result.fertilizerRecommendation.name)}+fertilizer&tbm=shop&source=lnms&tbs=p_ord:p`}
                                   target="_blank" 
                                   rel="noopener noreferrer"
                                 >
