@@ -32,6 +32,15 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>;
 
+const ProfitPotentialBadge = ({ potential }: { potential: string | undefined }) => {
+    if (!potential) return <Badge>N/A</Badge>;
+    let colorClasses = "bg-gray-500 text-white";
+    if (potential.toLowerCase() === 'high') colorClasses = "bg-green-600 text-white";
+    if (potential.toLowerCase() === 'medium') colorClasses = "bg-yellow-500 text-white";
+    if (potential.toLowerCase() === 'low') colorClasses = "bg-red-600 text-white";
+
+    return <Badge className={colorClasses}>{potential}</Badge>
+};
 
 export default function PredictPage() {
   const { t } = useLanguage();
@@ -84,17 +93,6 @@ export default function PredictPage() {
       setIsLoading(false);
     }
   };
-  
-  const ProfitPotentialBadge = ({ potential }: { potential: string | undefined }) => {
-      if (!potential) return <Badge>N/A</Badge>;
-      let colorClasses = "bg-gray-500 text-white";
-      if (potential.toLowerCase() === 'high') colorClasses = "bg-green-600 text-white";
-      if (potential.toLowerCase() === 'medium') colorClasses = "bg-yellow-500 text-white";
-      if (potential.toLowerCase() === 'low') colorClasses = "bg-red-600 text-white";
-
-      return <Badge className={colorClasses}>{potential}</Badge>
-  };
-
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50">
