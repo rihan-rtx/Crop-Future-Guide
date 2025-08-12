@@ -93,7 +93,7 @@ export default function PredictPage() {
       if (potential.toLowerCase() === 'low') colorClasses = "bg-red-600 text-white";
 
       return <Badge className={colorClasses}>{potential}</Badge>
-  }
+  };
 
 
   return (
@@ -266,5 +266,4 @@ export default function PredictPage() {
       </footer>
     </div>
   );
-
-    
+}
